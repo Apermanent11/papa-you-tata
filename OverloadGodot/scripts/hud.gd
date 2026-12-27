@@ -13,6 +13,13 @@ var message = ""
 var timer = 0.0
 var flash = 0.0
 var fx = []
+var cutin_timer = 0.0
+var cutin_duration = 0.68
+var cutin_kind = ""
+var cutin_card_id = -1
+var cutin_target = ""
+static var cg_cache = {}
+static var cutin_cache = {}
 
 func _ready():
  game = root.game
@@ -41,9 +48,52 @@ func _draw():
    for obj in root.actors:
     status(obj)
    bottom()
+  "CutinPlayer":
+   draw_cutin()
   "Effects":effects()
   "Overlay":
    if modal:panel()
+
+func trigger_cutin(kind: String, card_id: int, target_name: String) -> void:
+ cutin_kind = kind
+ cutin_card_id = card_id
+ cutin_target = target_name
+ cutin_timer = cutin_duration
+ queue_redraw()
+
+func draw_cutin() -> void:
+ if cutin_timer <= 0.0 or cutin_kind.is_empty():
+  return
+ var p = 1.0 - (cutin_timer / cutin_duration)
+ var slide = sin(minf(1.0, p * 1.15) * PI)
+ var alpha = clampf(slide * 1.4, 0.0, 1.0)
+ var y = 320.0
+ var h = 230.0
+ var slant = 95.0
+ var col = Color("ff4d88") if cutin_kind in ["penetration", "creampie"] else Color("ff85b3")
+ var poly = PackedVector2Array([
+  Vector2(0, y + 20), Vector2(1920, y - 20),
+  Vector2(1920, y + h - 20), Vector2(0, y + h + 20)
+ ])
+ draw_colored_polygon(poly, Color(0.04, 0.06, 0.12, 0.88 * alpha))
+ var path = "res://art/cutin/%s.png" % cutin_kind
+ if not cutin_cache.has(cutin_kind):
+  cutin_cache[cutin_kind] = load(path) if ResourceLoader.exists(path) else null
+ if cutin_cache[cutin_kind] != null:
+  draw_texture_rect(cutin_cache[cutin_kind], Rect2(560 - (1.0 - slide) * 140, y - 10, 800, h + 10), false, Color(1, 1, 1, alpha))
+ else:
+  var bx = 660.0 + (1.0 - slide) * 180.0
+  var slice = PackedVector2Array([
+   Vector2(bx + slant, y + 6), Vector2(bx + 620 + slant, y + 6),
+   Vector2(bx + 620 - slant, y + h - 6), Vector2(bx - slant, y + h - 6)
+  ])
+  draw_colored_polygon(slice, Color(col.r, col.g, col.b, 0.28 * alpha))
+  slice.append(slice[0])
+  draw_polyline(slice, Color(col.r, col.g, col.b, 0.95 * alpha), 4.0, true)
+ var title = Game.CARDS[cutin_card_id][0] if cutin_card_id >= 0 and cutin_card_id < Game.CARDS.size() else cutin_kind.to_upper()
+ center(title + "  //  " + cutin_target, 960, y + h * 0.5, 42, Color(1, 1, 1, alpha), true)
+ line(0, y + 20, 1920, y - 20, Color(col, alpha), 4)
+ line(0, y + h + 20, 1920, y + h - 20, Color(col, alpha), 4)
 
 func header():
  box(0,0,1920,77,DARK)
@@ -91,6 +141,9 @@ func header():
  var player=game.phase=="player"
  plate(874,142,172,31,Y if player else R,10)
  center("玩 家 回 合" if player else ("敌 方 回 合" if game.phase=="enemy" else "战 斗 结 束"),960,157,18,DARK)
+ if game.player.get("pinned", 0) > 0:
+  plate(730, 180, 460, 42, Color("5a0e22f2"), 10, Color("ff4268"), 2)
+  center("PINNED: %d TURNS REMAINING  ·  挣脱 %d%%" % [game.player.pinned, game.player.struggle], 960, 201, 19, WHITE, true)
 
 func status(obj):
  var u=obj.u
@@ -171,8 +224,8 @@ func bottom():
   draw_colored_polygon(v,B if r==51 else (DARK if r==47 else Color("0a9aea")))
  icon("bolt",281,943,55)
  txt(game.energy,342,921,54,WHITE,0,true)
- txt("/ 3",393,927,28,B,0,true)
- for j in range(3):
+ txt("/ " + str(game.max_energy),393,927,28,B,0,true)
+ for j in range(game.max_energy):
   var x=340+j*46
   plate(x,962,40,19,B if j<game.energy else DARK,5,Color("7ce6ff"))
   if j<game.energy:line(x+5,965,x+39,965,WHITE,2)
@@ -286,22 +339,31 @@ func panel():
   "deck","discard":
    var pile=game.deck if modal=="deck" else game.discard
    if not pile:center("暂无卡牌",960,533,24,DIM)
-   var y=335
-   for i in range(8):
+   var y=322
+   var shown=0
+   for i in range(Game.MAIN_CARD_COUNT):
     var n=pile.count(i)
     if n:
      var d=Game.CARDS[i]
-     icon(d[3],660,y,27,Color(d[4]))
-     txt(d[0],688,y,20,Color(d[4]))
-     txt(d[5]+"  "+d[6],901,y,17)
-     txt(str(n)+" 张",1217,y,20)
-     y+=64
+     var col_x = 620 if shown < 9 else 980
+     var row_y = y + (shown % 9) * 50
+     icon(d[3],col_x+18,row_y,22,Color(d[4]))
+     txt(d[0],col_x+40,row_y,17,Color(d[4]))
+     txt(str(n)+" 张",col_x+275,row_y,17,WHITE)
+     shown += 1
   "result":
    var win=game.phase=="won"
-   center("CLIMAX OVERLOAD" if win else "SYSTEM COLLAPSE",960,397,52,Y if win else R,true)
-   center("绝顶过载  //  调教成功" if win else "意识沦陷  //  玩家被俘",960,492,34)
-   center("第 %02d 关   ·   %s   ·   回合 %02d"%[game.level.stage,game.level.title,game.turn],960,585,24,DIM)
-   center("金币 +%d"%(game.level.reward*game.foes.size() if win else 0),960,651,23,Y)
+   var cg_key = "victory_climax" if win else "kana_defeat"
+   var cg_path = "res://art/cg/%s.png" % cg_key
+   if not cg_cache.has(cg_key):
+    cg_cache[cg_key] = load(cg_path) if ResourceLoader.exists(cg_path) else null
+   if cg_cache[cg_key] != null:
+    draw_texture_rect(cg_cache[cg_key], Rect2(605, 298, 710, 410), false, Color(1, 1, 1, 0.92))
+    plate(605, 298, 710, 410, Color(0.03, 0.05, 0.10, 0.35), 10, Y if win else R, 2)
+   center("CLIMAX OVERLOAD" if win else "SYSTEM COLLAPSE",960,365,48,Y if win else R,true)
+   center("绝顶过载  //  全员击溃" if win else "意识沦陷  //  加奈败北",960,445,32,WHITE,true)
+   center("第 %02d 关   ·   %s   ·   回合 %02d"%[game.level.stage,game.level.title,game.turn],960,555,23,WHITE)
+   center("金币 +%d"%(game.level.reward*game.foes.size() if win else 0),960,620,23,Y)
    action("logs","回合日志",635,770,285)
    if win and game.level.next:action("advance","进入下一关",950,770,327,true)
    else:action("restart","再战一次",950,770,327,true)

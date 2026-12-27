@@ -33,6 +33,13 @@ script = ExtResource("3")
 
 [node name="Hand" type="Node2D" parent="."]
 
+[node name="CutinPlayer" type="Control" parent="."]
+z_index = 85
+offset_right = 1920.0
+offset_bottom = 1080.0
+mouse_filter = 2
+script = ExtResource("3")
+
 [node name="Effects" type="Control" parent="."]
 z_index = 90
 offset_right = 1920.0
