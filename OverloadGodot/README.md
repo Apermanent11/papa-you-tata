@@ -4,11 +4,11 @@ Godot 4 原生 2D 工程。当前只包含第一关「雨夜天台」，保留�
 
 ## 开始
 
-- 从 [Releases](https://github.com/Apermanent11/papa-you-tata/releases/latest) 下载 Windows 压缩包，解压后双击 `OVERLOAD.exe` 试玩。Windows 64 位版本内嵌游戏数据，发行时请一并保留 Godot-LICENSE.txt。
-- 编辑时用 Godot 4 导入 project.godot，按 F5 运行。项目在 Godot 4.5.1 导出，4.5.1、4.8 都通过了回合测试。
+- [完整交接包](https://github.com/Apermanent11/papa-you-tata/releases/latest/download/papa-you-tata-complete.zip) 中包含 Windows 试玩程序，解压后打开 `Windows/OVERLOAD.exe`。Windows 64 位版本内嵌游戏数据，发行时请一并保留 Godot-LICENSE.txt。
+- 编辑时用 Godot 4 导入 project.godot，按 F5 运行。随包的 Windows 程序由 Godot 4.5.1 导出，工程配置使用 Godot 4.8。
 - 首次打开要等图集导入。角色、HUD 和卡面由运行时脚本创建，编辑器中打开 Battle 场景时只显示背景。
 - 使用兼容渲染器，1920 × 1080 等比缩放。中文通过系统字体显示，Windows 建议安装微软雅黑。
-- 如要自己重新导出，请在编辑器中安装对应版本的导出模板，使用 Windows Desktop 预设。先在工程的上一级建立 Windows 目录，默认输出路径为 ../Windows/OVERLOAD.exe。
+- 如要自己重新导出，请在编辑器中安装对应版本的导出模板，使用 Windows Desktop 预设。确认工程的上一级有 Windows 目录，默认输出路径为 ../Windows/OVERLOAD.exe。
 
 ## 操作
 
