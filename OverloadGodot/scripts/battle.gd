@@ -13,6 +13,7 @@ var game = Rules.new()
 var rate = 1
 var reduced = false
 var sound = true
+var nude_mode := false
 var actors = []
 var cards = []
 var hover = -1
@@ -74,6 +75,7 @@ func begin(path, count = 0, carry = -1):
 
 func sync():
 	for f in actors:
+		f.nude_mode = nude_mode
 		f.refresh()
 		f.still = reduced
 		if f.u.i >= 0:
@@ -477,6 +479,9 @@ func action(cmd):
 				position = Vector2.ZERO
 				scale = Vector2.ONE
 				quake = 0.0
+				sync()
+			"nude":
+				nude_mode = not nude_mode
 				sync()
 			"pin":
 				hud.tracked = overlay.inspect_id if hud.tracked != overlay.inspect_id else -1

@@ -21,6 +21,8 @@ var team: Color
 var aimed := false
 var still := false
 var frozen := false
+var nude_mode := false
+var has_nude_art := false
 var t := 0.0
 var shake := 0.0
 var pose := ""
@@ -60,7 +62,7 @@ func _ready():
 func refresh():
 	if not u:
 		return
-	var s = str(u)
+	var s = str(u) + "|nude=" + str(nude_mode)
 	if snapshot == s:
 		return
 	snapshot = s
@@ -69,6 +71,7 @@ func refresh():
 	else:
 		pose = Game.pose(u)
 	skin = ("kana_" if u.i < 0 else "vesper_") + pose
+	has_nude_art = nude_mode and not _resolve_art("body", skin + "_nude", "res://art/characters/%s_nude.png" % skin).is_empty()
 	var f = frames[pose][int(u.i >= 0)]
 	points = f[5]
 	source = Rect2(f[0], f[1], f[2], f[3])
@@ -117,6 +120,8 @@ func _process(delta):
 		body_tint = body_tint.lerp(Color("ffb6db"), 0.25 + 0.12 * sin(t * 4.5))
 	elif u.get("cond", 0) > 0:
 		body_tint = body_tint.lerp(Color("8ff7ff"), 0.22 + 0.10 * sin(t * 6.0))
+	elif nude_mode and not has_nude_art:
+		body_tint = body_tint.lerp(Color("ffd9e2"), 0.18)
 	$Body.modulate = body_tint
 	if not still:
 		if u.gel or u.bind or u.probe or u.pulse or u.mute or u.cond or u.hypno or u.whip or u.in_penetration:
@@ -206,6 +211,8 @@ func draw_layer(l):
 			for i in range(36):
 				l.draw_arc(Vector2.ZERO, 308, i * TAU / 36, i * TAU / 36 + 0.11, 6, c, 6, true)
 		"Body":
+			if nude_mode and override_art(l, "body", skin + "_nude", "res://art/characters/%s_nude.png" % skin):
+				return
 			if override_art(l, "body", skin, "res://art/characters/%s.png" % skin):
 				return
 			var rect = Rect2(Vector2.ZERO, source.size)
@@ -241,6 +248,8 @@ func draw_layer(l):
 					l.draw_polyline(torso, Color("d46bff"), 4, true)
 					l.draw_line(chest + Vector2(-38, -10), hip + Vector2(38, 22), Color("ff66c4cc"), 3, true)
 					l.draw_line(chest + Vector2(38, -10), hip + Vector2(-38, 22), Color("ff66c4cc"), 3, true)
+			if nude_mode:
+				return
 			for i in range(6):
 				var v = u.armor[i]
 				var state = "intact" if v > 50 else ("torn" if v else "broken")
