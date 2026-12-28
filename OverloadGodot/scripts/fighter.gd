@@ -23,6 +23,7 @@ var still := false
 var frozen := false
 var nude_mode := false
 var has_nude_art := false
+var duo_hidden := false
 var t := 0.0
 var shake := 0.0
 var pose := ""
@@ -62,7 +63,7 @@ func _ready():
 func refresh():
 	if not u:
 		return
-	var s = str(u) + "|nude=" + str(nude_mode)
+	var s = str(u) + "|nude=" + str(nude_mode) + "|duo=" + str(duo_hidden)
 	if snapshot == s:
 		return
 	snapshot = s
@@ -86,13 +87,21 @@ func refresh():
 	if has_node("Sockets/Interact"):
 		$Sockets/Interact.position = Vector2.ZERO
 		$Sockets/Interact.scale = Vector2.ONE
-		if u.get("in_penetration", false) and interact_kind == "":
-			interact_kind = "penetration"
-			interact_timer = 1.2
-		elif not u.get("in_penetration", false) and interact_kind == "penetration" and interact_timer <= 0.0:
-			interact_kind = ""
 		$Sockets/Interact.queue_redraw()
+	_apply_duo_hidden()
 	modulate = Color(1, 1, 1, 0.48 if u.dead else 1.0)
+
+func set_duo_hidden(hidden: bool) -> void:
+	if duo_hidden == hidden:
+		return
+	duo_hidden = hidden
+	snapshot = ""
+	_apply_duo_hidden()
+	refresh()
+
+func _apply_duo_hidden() -> void:
+	for child in get_children():
+		child.visible = not duo_hidden
 
 func _process(delta):
 	if frozen or not u:
@@ -349,56 +358,7 @@ func sockets(l):
 			var p = mid + Vector2(-40 + k * 25, -45 + k * 34)
 			l.draw_line(p - Vector2(42, 16), p + Vector2(44, -12), Color("ff325acc"), 6, true)
 
-func draw_interact(l):
-	if not u:
-		return
-	var hip = pt(3)
-	var chest = pt(2)
-	var mid = (chest + hip) * 0.5
-	# 加奈被压制态独立层
-	if u.i < 0 and u.get("pinned", 0) > 0:
-		var pin_path = _resolve_art("interact", "kana_pinned", "res://art/interact/kana_pinned.png")
-		if not pin_path.is_empty():
-			l.draw_texture_rect(load(pin_path), Rect2(Vector2.ZERO, source.size), false)
-		else:
-			for i in range(4):
-				var p = mid + Vector2(0, -45 + i * 34)
-				l.draw_line(p - Vector2(140, 26), p + Vector2(140, -26), Color("ff3b6b99"), 11, true)
-		return
-	if interact_kind == "footjob":
-		var fj_path = _resolve_art("interact", "footjob_poseC", "res://art/interact/footjob_poseC.png")
-		var step_offset = Vector2(-28 * (1.0 - interact_phase), -90 * (1.0 - interact_phase))
-		if not fj_path.is_empty():
-			l.draw_texture_rect(load(fj_path), Rect2(step_offset, source.size), false)
-		else:
-			var foot = hip + step_offset + Vector2(-10, -10)
-			var sock = PackedVector2Array([
-				foot + Vector2(-120, -160), foot + Vector2(-65, -180),
-				foot + Vector2(36, -12), foot + Vector2(58, 22),
-				foot + Vector2(-16, 36), foot + Vector2(-42, 8)
-			])
-			l.draw_colored_polygon(sock, Color("15111ee8"))
-			sock.append(sock[0])
-			l.draw_polyline(sock, Color("ff7ca8"), 3.5, true)
-			l.draw_circle(foot + Vector2(10, 8), 26, Color("ff7ca844"))
-	elif u.get("in_penetration", false) or interact_kind == "penetration":
-		var pen_path = _resolve_art("interact", "penetration_poseD", "res://art/interact/penetration_poseD.png")
-		var thrust = Vector2(18.0 * interact_phase, 6.0 * interact_phase)
-		if not pen_path.is_empty():
-			l.draw_texture_rect(load(pen_path), Rect2(thrust, source.size), false)
-		else:
-			var p = hip + thrust
-			l.draw_circle(p, 48, Color("ff4d8842"))
-			l.draw_arc(p, 56 + 10 * interact_phase, 0, TAU, 28, Color("ff77aa"), 4, true)
-			for r in range(3):
-				l.draw_line(p + Vector2(-65, -16 + r * 16), p + Vector2(-24, -10 + r * 10), Color("ff99cc"), 4, true)
-	if interact_kind == "creampie":
-		var cp_path = _resolve_art("interact", "creampie_poseD", "res://art/interact/creampie_poseD.png")
-		if not cp_path.is_empty():
-			l.draw_texture_rect(load(cp_path), Rect2(Vector2.ZERO, source.size), false)
-		else:
-			var p = hip
-			for i in range(12):
-				var v = Vector2.RIGHT.rotated(TAU * i / 12.0) * (26 + 74 * (1.0 - interact_phase))
-				l.draw_line(p, p + v, Color(1, 0.96, 0.99, 0.85 * interact_phase + 0.2), 5, true)
-			l.draw_circle(p, 44, Color(1, 0.97, 1, 0.72))
+func draw_interact(_l):
+	# 双人同框体位交互已迁移至 Battle/InteractDuo 独立全画布层，
+	# 此处不再强贴旧 res://art/interact/*.png 单人局部贴纸，避免穿帮与遮挡。
+	return

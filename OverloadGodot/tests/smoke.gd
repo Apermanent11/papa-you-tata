@@ -168,6 +168,117 @@ func run():
 	scene.action("unit1")
 	scene.action("pin")
 	check(scene.hud.tracked == 1, "scene_target_tracking")
+
+	# 三、InteractDuo 双人同框真交互层端到端回归（footjob 滞留/退回、penetration 常驻/独占、pinned 左锚、nude 同步、creampie 清理）
+	scene.action("mode2")
+	scene.action("restart")
+	scene.reduced = true
+	scene.sync()
+	# 1) footjob 滞留 & 打其它非 footjob 卡立刻退回
+	scene.game.foes[0].bind = 2
+	scene.game.energy = 10
+	scene.game.hand = [
+		{"id": 13, "uid": 9501, "temp": false},
+		{"id": 0, "uid": 9502, "temp": false}
+	]
+	scene.sync()
+	await scene.use_card(0, 0)
+	check(scene.interact_duo.active and scene.interact_duo.kind == "footjob" and scene.interact_duo.anchor_pos == scene.actors[1].base_pos, "duo_footjob_linger_active")
+	check(scene.actors[0].duo_hidden and scene.actors[1].duo_hidden and not scene.actors[2].duo_hidden, "duo_footjob_hides_only_participants")
+	check(scene.enemy_at(scene.actors[1].base_pos + Vector2(0, -180)) == 0, "duo_hit_test_target_still_clickable")
+	await scene.use_card(0, 0)
+	check(not scene.interact_duo.active and not scene.actors[0].duo_hidden and not scene.actors[1].duo_hidden and scene.actors[0].position == scene.actors[0].base_pos, "duo_footjob_exits_on_other_card")
+
+	# 2) footjob 结束回合时自动退回
+	scene.game.foes[0].bind = 2
+	scene.game.energy = 10
+	scene.game.hand = [{"id": 13, "uid": 9503, "temp": false}]
+	scene.sync()
+	await scene.use_card(0, 0)
+	check(scene.interact_duo.active and scene.interact_duo.kind == "footjob", "duo_footjob_before_end_turn")
+	await scene.end_turn()
+	check(not scene.interact_duo.active and not scene.actors[0].duo_hidden, "duo_footjob_exits_on_end_turn")
+
+	# 3) penetration 常驻、多目标隔离、nude_mode 即时同步、独占解除
+	scene.game.foes[0].load = 0
+	scene.game.foes[0].dead = false
+	scene.game.foes[0].probe = 0
+	scene.game.foes[0].down = 2
+	scene.game.foes[0].armor[3] = 0
+	scene.game.energy = 10
+	scene.game.hand = [{"id": 15, "uid": 9504, "temp": false}]
+	scene.sync()
+	await scene.use_card(0, 0)
+	scene.sync()
+	check(scene.interact_duo.active and scene.interact_duo.kind == "penetration" and scene.interact_duo.defender_idx == 1, "duo_penetration_persists")
+	check(scene.actors[0].duo_hidden and scene.actors[1].duo_hidden and not scene.actors[2].duo_hidden, "duo_penetration_multi_isolation")
+	scene.action("nude")
+	check(scene.interact_duo.active and scene.interact_duo.nude_mode, "duo_nude_mode_sync")
+	scene.action("nude")
+	# 对敌人 1 发动推倒，触发单目标插入独占解除
+	scene.game.foes[1].bind = 2
+	scene.game.hand = [{"id": 14, "uid": 9505, "temp": false}]
+	scene.sync()
+	await scene.use_card(0, 1)
+	check(not scene.interact_duo.active and not scene.actors[0].duo_hidden and not scene.actors[1].duo_hidden, "duo_penetration_clears_on_exclusive_break")
+
+	# 4) pinned 反向压制锚定左侧加奈并挣脱恢复
+	scene.game.foes[0].load = 0
+	scene.game.foes[0].dead = false
+	scene.game.player.load = 0
+	scene.game.player.pinned = 3
+	scene.game.player.pinner = 0
+	scene.game.player.struggle = 50
+	scene.game.inject_survival_cards()
+	scene.sync()
+	check(scene.interact_duo.active and scene.interact_duo.kind == "pinned" and scene.interact_duo.anchor_pos == scene.actors[0].base_pos, "duo_pinned_anchor_left")
+	check(scene.actors[0].duo_hidden and scene.actors[1].duo_hidden and not scene.actors[2].duo_hidden, "duo_pinned_hides_kana_and_pinner")
+	check(scene.player_at(scene.actors[0].base_pos + Vector2(0, -180)), "duo_pinned_hit_test_player")
+	var str_idx = -1
+	for i in range(scene.game.hand.size()):
+		if scene.game.hand[i].id == Model.CARD_STRUGGLE:
+			str_idx = i
+			break
+	await scene.use_card(str_idx, -1)
+	check(not scene.interact_duo.active and not scene.actors[0].duo_hidden and not scene.actors[1].duo_hidden, "duo_pinned_released_cleanly")
+
+	# 5) creampie 终结演出与 restart 彻底清理
+	scene.game.foes[0].load = 0
+	scene.game.foes[0].dead = false
+	scene.game.foes[1].dead = true
+	scene.game.foes[0].bind = 2
+	scene.game.foes[0].armor[4] = 0
+	scene.game.energy = 10
+	scene.game.hand = [{"id": 16, "uid": 9506, "temp": false}]
+	scene.sync()
+	await scene.use_card(0, 0)
+	check(scene.interact_duo.active and scene.interact_duo.kind == "creampie" and scene.overlay.modal == "result", "duo_creampie_end_state")
+	scene.action("restart")
+	check(not scene.interact_duo.active and scene.actors.all(func(a): return not a.duo_hidden and a.position == a.base_pos), "duo_restart_cleanup")
+
+	# 6) 真实 4 张双人交互贴图加载校验 & 1v3/左侧安全边界夹紧
+	for k in ["footjob", "penetration", "creampie", "pinned"]:
+		var rpath = scene.interact_duo.resolve_texture_path(k, false)
+		var tex = load(rpath) if not rpath.is_empty() else null
+		check(not rpath.is_empty() and tex is Texture2D and tex.get_size() == Vector2(1280, 1024), "duo_real_tex_" + k)
+	scene.action("mode3")
+	scene.action("restart")
+	scene.reduced = true
+	scene.game.foes[2].down = 2
+	scene.game.foes[2].armor[3] = 0
+	scene.game.foes[2].in_penetration = true
+	scene.sync()
+	var half_w_3 = 400.0 * scene.interact_duo.duo_scale
+	check(scene.interact_duo.position.x + half_w_3 <= 1897.0, "duo_clamp_1v3_right_edge")
+	scene.game.foes[2].in_penetration = false
+	scene.game.player.pinned = 2
+	scene.game.player.pinner = 0
+	scene.sync()
+	var half_w_pin = 400.0 * scene.interact_duo.duo_scale
+	check(scene.interact_duo.position.x - half_w_pin >= 23.0, "duo_clamp_left_edge")
+	scene.action("restart")
 	await create_timer(0.2).timeout
+	scene.queue_free()
+	await process_frame
 	print("FAILURES: ", fails)
 	quit(fails)

@@ -7,6 +7,7 @@ const Card = preload("res://scenes/Card.tscn")
 @export_file("*.json") var first_level = "res://levels/01.json"
 var game = Rules.new()
 @onready var hud = $HUD
+@onready var interact_duo = $InteractDuo
 @onready var cutin = $CutinPlayer
 @onready var overlay = $Overlay
 @onready var fx = $Effects
@@ -32,6 +33,9 @@ var lock = false
 var quake = 0.0
 var tones = {}
 var zoom_tween: Tween
+var dash_tween: Tween
+var duo_seq := 0
+var duo_returning := false
 
 func _ready():
 	game.effect.connect(on_effect)
@@ -44,6 +48,11 @@ func _ready():
 
 func begin(path, count = 0, carry = -1):
 	stage = path
+	duo_seq += 1
+	duo_returning = false
+	if dash_tween and dash_tween.is_valid():
+		dash_tween.kill()
+	interact_duo.clear_duo()
 	for obj in actors + cards:
 		obj.visible = false
 		obj.queue_free()
@@ -73,18 +82,83 @@ func begin(path, count = 0, carry = -1):
 	cancel()
 	sync()
 
+func _duo_scale_for(defender_idx: int) -> float:
+	if defender_idx == 0 or game.foes.size() <= 1:
+		return 1.0
+	return [1.0, 0.88, 0.78][clampi(game.foes.size() - 1, 0, 2)]
+
+func _sync_duo_visibility() -> void:
+	for idx in range(actors.size()):
+		var hidden = interact_duo.is_unit_in_duo(idx)
+		actors[idx].set_duo_hidden(hidden)
+		if not hidden and not duo_returning:
+			actors[idx].position = actors[idx].base_pos
+
+func _clear_duo_and_return() -> void:
+	if not interact_duo.active:
+		_sync_duo_visibility()
+		return
+	var atk_idx = interact_duo.attacker_idx
+	var def_pos = interact_duo.anchor_pos
+	interact_duo.clear_duo()
+	for idx in range(actors.size()):
+		actors[idx].set_duo_hidden(false)
+		if idx != atk_idx:
+			actors[idx].position = actors[idx].base_pos
+	if atk_idx >= 0 and atk_idx < actors.size():
+		var atk = actors[atk_idx]
+		if reduced or atk.base_pos.distance_to(def_pos) < 8.0:
+			atk.position = atk.base_pos
+			duo_returning = false
+		else:
+			if dash_tween and dash_tween.is_valid():
+				dash_tween.kill()
+			duo_returning = true
+			atk.position = def_pos + Vector2(-120 if atk_idx == 0 else 120, 0)
+			dash_tween = create_tween()
+			dash_tween.tween_property(atk, "position", atk.base_pos, 0.20 / rate).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			await dash_tween.finished
+			duo_returning = false
+
+func _sync_duo_state() -> void:
+	interact_duo.reduced = reduced
+	interact_duo.set_nude_mode(nude_mode)
+	if interact_duo.active and interact_duo.kind == "footjob":
+		var def_i = interact_duo.defender_idx - 1
+		if game.phase != "player" or def_i < 0 or def_i >= game.foes.size() or game.foes[def_i].dead:
+			interact_duo.clear_duo()
+		else:
+			_sync_duo_visibility()
+			return
+	elif interact_duo.is_temp_playing():
+		_sync_duo_visibility()
+		return
+	if game.player.get("pinned", 0) > 0 and game.player.pinner >= 0 and game.player.pinner < game.foes.size() and not game.foes[game.player.pinner].dead:
+		var pinner_idx = game.player.pinner + 1
+		var pinner = actors[pinner_idx]
+		var kana = actors[0]
+		if not interact_duo.active or interact_duo.kind != "pinned" or interact_duo.attacker_idx != pinner_idx:
+			interact_duo.start_duo("pinned", pinner_idx, 0, kana.base_pos, 1.0, nude_mode, reduced, 0.0, pinner.u.name, kana.u.name)
+		_sync_duo_visibility()
+		return
+	for f in game.foes:
+		if f.get("in_penetration", false) and not f.dead:
+			var def_idx = f.i + 1
+			var def_actor = actors[def_idx]
+			if not interact_duo.active or interact_duo.kind != "penetration" or interact_duo.defender_idx != def_idx:
+				interact_duo.start_duo("penetration", 0, def_idx, def_actor.base_pos, _duo_scale_for(def_idx), nude_mode, reduced, 0.0, actors[0].u.name, def_actor.u.name)
+			_sync_duo_visibility()
+			return
+	if interact_duo.active:
+		interact_duo.clear_duo()
+	_sync_duo_visibility()
+
 func sync():
 	for f in actors:
 		f.nude_mode = nude_mode
 		f.refresh()
 		f.still = reduced
-		if f.u.i >= 0:
-			var is_pinner = game.player.pinned > 0 and game.player.pinner == f.u.i and not f.u.dead
-			var want_pos = actors[0].base_pos + Vector2(68, -12)
-			if is_pinner and f.position.distance_to(want_pos) > 20:
-				f.set_pinned_ride(true, actors[0].base_pos)
-			elif not is_pinner and f.position.distance_to(f.base_pos) > 20:
-				f.set_pinned_ride(false)
+	_sync_duo_state()
 	var updated = []
 	for c in game.hand:
 		var node = null
@@ -142,6 +216,10 @@ func _process(delta):
 	if cutin.cutin_timer > 0:
 		cutin.cutin_timer = maxf(0.0, cutin.cutin_timer - delta * minf(rate, 1.5))
 		cutin.queue_redraw()
+	if interact_duo.step_process(delta, rate):
+		if game.phase == "player":
+			_clear_duo_and_return()
+			_sync_duo_state()
 	if fx.timer > 0 or fx.flash > 0 or fx.fx:
 		fx.timer = maxf(0, fx.timer - delta)
 		fx.flash = maxf(0, fx.flash - delta * rate * 2.3)
@@ -188,13 +266,49 @@ func _trigger_camera_zoom(zoom_scale := 1.08, hold := 0.26) -> void:
 	zoom_tween.tween_interval(hold / rate)
 	zoom_tween.tween_property(self, "scale", Vector2.ONE, 0.18 / rate).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
+func _launch_duo_interaction(kind: String, atk_idx: int, def_idx: int, duration := 0.0) -> void:
+	if atk_idx < 0 or atk_idx >= actors.size() or def_idx < 0 or def_idx >= actors.size():
+		return
+	duo_seq += 1
+	var my_seq = duo_seq
+	var atk = actors[atk_idx]
+	var target_actor = actors[def_idx]
+	var anchor = target_actor.base_pos
+	var d_scale = _duo_scale_for(def_idx)
+	# 若已经在同目标常驻互动上，直接播放往复节奏脉冲
+	if duration <= 0.0 and interact_duo.active and interact_duo.kind == kind and interact_duo.attacker_idx == atk_idx and interact_duo.defender_idx == def_idx:
+		interact_duo.play_pulse(kind)
+		_sync_duo_visibility()
+		return
+	if dash_tween and dash_tween.is_valid():
+		dash_tween.kill()
+	duo_returning = false
+	if not reduced and not interact_duo.active:
+		var dash_to = anchor + Vector2(-150 if atk_idx == 0 else 150, 0)
+		dash_tween = create_tween()
+		dash_tween.tween_property(atk, "position", dash_to, 0.16 / rate).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		await dash_tween.finished
+		if my_seq != duo_seq:
+			return
+	interact_duo.start_duo(kind, atk_idx, def_idx, anchor, d_scale, nude_mode, reduced, duration, atk.u.name, target_actor.u.name)
+	_sync_duo_visibility()
+
 func on_interact(u, kind: String, card_id: int):
 	var actor_idx = u.i + 1
-	if actor_idx >= 0 and actor_idx < actors.size():
-		actors[actor_idx].play_interact_anim(kind)
+	if kind in ["vibrate_burst", "whip", "pushdown"]:
+		if actor_idx >= 0 and actor_idx < actors.size():
+			actors[actor_idx].play_interact_anim(kind)
+	if kind == "footjob":
+		_launch_duo_interaction("footjob", 0, actor_idx, 0.0)
+	elif kind == "penetration":
+		_launch_duo_interaction("penetration", 0, actor_idx, 0.0)
+	elif kind == "creampie":
+		_launch_duo_interaction("creampie", 0, actor_idx, 0.0 if game.phase == "won" else 0.95)
+	elif kind == "pinned" and game.player.pinner >= 0:
+		_launch_duo_interaction("pinned", game.player.pinner + 1, 0, 0.0)
 	if kind in ["footjob", "pushdown", "penetration", "creampie"]:
 		cutin.trigger_cutin(kind, card_id, u.name)
-		_trigger_camera_zoom(1.12 if kind in ["penetration", "creampie"] else 1.07, 0.28)
+		_trigger_camera_zoom(1.14 if kind == "creampie" else (1.11 if kind == "penetration" else 1.08), 0.28)
 		if kind == "creampie" and not reduced:
 			fx.flash = 0.96
 			quake = 1.65
@@ -227,6 +341,7 @@ func on_effect(u, msg, color, strength):
 func pause_actors(value):
 	for actor in actors:
 		actor.frozen = value
+	interact_duo.frozen = value
 
 func cancel():
 	hover = -1
@@ -259,15 +374,21 @@ func enemy_at(p):
 		var n = int(id.substr(4))
 		if n >= 0 and not game.foes[n].dead:
 			return n
+	if interact_duo.active and interact_duo.defender_idx > 0 and interact_duo.get_hit_rect().has_point(p):
+		var def_i = interact_duo.defender_idx - 1
+		if def_i >= 0 and def_i < game.foes.size() and not game.foes[def_i].dead:
+			return def_i
 	for obj in actors:
 		if obj.u.i < 0 or obj.u.dead:
 			continue
-		var q = (p - obj.position) / obj.scale.x
+		var q = (p - obj.base_pos) / obj.scale.x
 		if absf(q.x) < 308 and q.y < 38 and q.y > -655:
 			return obj.u.i
 	return -1
 
 func player_at(p) -> bool:
+	if interact_duo.active and interact_duo.kind == "pinned" and interact_duo.get_hit_rect().has_point(p):
+		return true
 	if Rect2(195, 115, 503, 602).has_point(p):
 		return true
 	var id = hud.at(p)
@@ -525,13 +646,16 @@ func use_card(index, n):
 		note(why)
 		tone(135)
 		return
+	var cid = game.hand[index].id
+	if interact_duo.active and interact_duo.kind == "footjob" and cid != 13:
+		await _clear_duo_and_return()
 	lock = true
 	var c = cards[index]
 	c.flying = true
 	c.z_index = 70
 	tone(835)
 	if not reduced:
-		var dest_pos = actors[0 if n < 0 else n + 1].position - Vector2(94, 365)
+		var dest_pos = actors[0 if n < 0 else n + 1].base_pos - Vector2(94, 365)
 		var tween = create_tween().set_parallel()
 		tween.tween_property(c, "position", dest_pos, 0.145 / rate)
 		tween.tween_property(c, "scale", Vector2.ONE * 0.18, 0.145 / rate)
@@ -568,6 +692,8 @@ func end_turn():
 		return
 	cancel()
 	lock = true
+	if interact_duo.active and interact_duo.kind == "footjob":
+		await _clear_duo_and_return()
 	game.end_hand()
 	sync()
 	tone(410)
@@ -590,6 +716,8 @@ func end_turn():
 				motion_tween.tween_property(obj, "position", base, 0.19 / rate)
 				await wait_for(0.13)
 			game.resolve(u, k)
+			if k == 2 and interact_duo.active and interact_duo.kind == "pinned" and interact_duo.attacker_idx == u.i + 1:
+				interact_duo.play_pulse("pinned")
 			sync()
 			if await finish():
 				return

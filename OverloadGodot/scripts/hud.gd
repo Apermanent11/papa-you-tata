@@ -14,7 +14,7 @@ var timer = 0.0
 var flash = 0.0
 var fx = []
 var cutin_timer = 0.0
-var cutin_duration = 0.68
+var cutin_duration = 0.42
 var cutin_kind = ""
 var cutin_card_id = -1
 var cutin_target = ""
@@ -67,33 +67,34 @@ func draw_cutin() -> void:
  var p = 1.0 - (cutin_timer / cutin_duration)
  var slide = sin(minf(1.0, p * 1.15) * PI)
  var alpha = clampf(slide * 1.4, 0.0, 1.0)
- var y = 320.0
- var h = 230.0
- var slant = 95.0
+ # 精简上移斜切横幅，避免遮挡下方 InteractDuo 双人同框主体
+ var y = 148.0
+ var h = 152.0
+ var slant = 72.0
  var col = Color("ff4d88") if cutin_kind in ["penetration", "creampie"] else Color("ff85b3")
  var poly = PackedVector2Array([
-  Vector2(0, y + 20), Vector2(1920, y - 20),
-  Vector2(1920, y + h - 20), Vector2(0, y + h + 20)
+  Vector2(0, y + 14), Vector2(1920, y - 14),
+  Vector2(1920, y + h - 14), Vector2(0, y + h + 14)
  ])
- draw_colored_polygon(poly, Color(0.04, 0.06, 0.12, 0.88 * alpha))
+ draw_colored_polygon(poly, Color(0.04, 0.06, 0.12, 0.84 * alpha))
  var path = "res://art/cutin/%s.png" % cutin_kind
  if not cutin_cache.has(cutin_kind):
   cutin_cache[cutin_kind] = load(path) if ResourceLoader.exists(path) else null
  if cutin_cache[cutin_kind] != null:
-  draw_texture_rect(cutin_cache[cutin_kind], Rect2(560 - (1.0 - slide) * 140, y - 10, 800, h + 10), false, Color(1, 1, 1, alpha))
+  draw_texture_rect(cutin_cache[cutin_kind], Rect2(640 - (1.0 - slide) * 120, y - 4, 640, h + 8), false, Color(1, 1, 1, alpha))
  else:
-  var bx = 660.0 + (1.0 - slide) * 180.0
+  var bx = 700.0 + (1.0 - slide) * 140.0
   var slice = PackedVector2Array([
-   Vector2(bx + slant, y + 6), Vector2(bx + 620 + slant, y + 6),
-   Vector2(bx + 620 - slant, y + h - 6), Vector2(bx - slant, y + h - 6)
+   Vector2(bx + slant, y + 4), Vector2(bx + 540 + slant, y + 4),
+   Vector2(bx + 540 - slant, y + h - 4), Vector2(bx - slant, y + h - 4)
   ])
   draw_colored_polygon(slice, Color(col.r, col.g, col.b, 0.28 * alpha))
   slice.append(slice[0])
-  draw_polyline(slice, Color(col.r, col.g, col.b, 0.95 * alpha), 4.0, true)
+  draw_polyline(slice, Color(col.r, col.g, col.b, 0.95 * alpha), 3.5, true)
  var title = Game.CARDS[cutin_card_id][0] if cutin_card_id >= 0 and cutin_card_id < Game.CARDS.size() else cutin_kind.to_upper()
- center(title + "  //  " + cutin_target, 960, y + h * 0.5, 42, Color(1, 1, 1, alpha), true)
- line(0, y + 20, 1920, y - 20, Color(col, alpha), 4)
- line(0, y + h + 20, 1920, y + h - 20, Color(col, alpha), 4)
+ center(title + "  //  " + cutin_target, 960, y + h * 0.5, 34, Color(1, 1, 1, alpha), true)
+ line(0, y + 14, 1920, y - 14, Color(col, alpha), 3.5)
+ line(0, y + h + 14, 1920, y + h - 14, Color(col, alpha), 3.5)
 
 func header():
  box(0,0,1920,77,DARK)
@@ -151,13 +152,14 @@ func status(obj):
  var multi=foe and game.foes.size()>1
  var c=R if foe else B
  var w=286 if multi else 416
- var x=obj.position.x-143 if multi else (1450 if foe else 54)
+ var anchor=obj.base_pos
+ var x=anchor.x-143 if multi else (1450 if foe else 54)
  var y=601 if multi else 717
  var tag="unit"+str(u.i)
  if foe and not u.dead:
   var locked=u.seal if u.power else u.mute
-  var px=obj.position.x+(63 if multi else 102)
-  var py=obj.position.y-obj.height*obj.scale.x+(32 if multi else 62)
+  var px=anchor.x+(63 if multi else 102)
+  var py=anchor.y-obj.height*obj.scale.x+(32 if multi else 62)
   var cc=R if u.power and not locked else Color("cb95ff")
   var ww=89 if multi else 117
   var hh=46 if multi else 57
